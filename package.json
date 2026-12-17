@@ -9,8 +9,7 @@
   "description": "个性化：用户画像、规则卡、风格预设、生效预览与表达质量。",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/XiaoleC05/dsh-workbench.git",
-    "directory": "packages/personalization"
+    "url": "git+https://github.com/XiaoleC05/dsh-personalization.git"
   },
   "exports": {
     ".": "./index.js",
