@@ -1,15 +1,35 @@
 # dsh-personalization
 
-独立个性化插件（0.1.0）：用户画像、规则卡、风格预设、生效预览与表达质量。旧 `packages/assist-suite` 保持原样，本包不依赖它运行。
+独立个性化插件（0.2.0）：用户画像、规则卡、风格预设、生效预览与表达质量。旧 `dsh-assist-suite` 已从本仓库移除，本包不依赖旧包运行。
+
+> 兼容 DSH 0.3.0-rc.3 · 当前版本 0.2.0 · 源码 [XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)（`packages/personalization`） · [变更日志](CHANGELOG.md) · [MIT 许可](LICENSE)
+
+## 安装与升级
+
+本包在 Workbench 受管目录中（`personalization`）。唯一安装源是 monorepo GitHub Releases：tag `personalization-v0.2.0`，资产 `dsh-personalization-0.2.0.tgz`。已在 Workbench 中的用户从插件管理检查更新到 0.2.0；不保留旧版本。从旧 `dsh-assist-suite` 升级时按下方“从 assist-suite 迁移”一次性迁移配置并只保留本包。手动安装时在 DSH「插件 → 添加插件」选择 Release 资产，开发时也可选择本目录。
 
 ## 功能
 
-- 画像事实与规则卡：沿用 `/assist-suite/persona` HTTP 路径、`<DSH_HOME>/storages/confluence/v1` 数据目录和 `confluence.store/v1` 记录格式，旧数据直接读取。
-- 风格预设：沿用 `/assist-suite/style` HTTP 路径、`assist-style` 提示段和 15 种风格 / 4 个场景目录。
-- 生效预览：`GET /personalization/preview` 读取当前状态，返回实际注入的三个提示段、逐条收录结果、优先级与来源，以及冲突提示。只读，不写文件。
+- 画像事实与规则卡：沿用 `/assist-suite/persona` HTTP 路径、`<DSH_HOME>/storages/confluence/v1` 数据目录和 `confluence.store/v1` 记录格式，旧数据直接读取；完整 facts 仍保存在存储、编辑页与预览，只有核心偏好与边界进入常驻提示。
+- 风格预设：沿用 `/assist-suite/style` HTTP 路径、`assist-style` 提示段和 15 种风格 / 4 个场景目录。默认段只保留 4 条场景 brief、禁用词和点名风格切换；每个风格的详细 `rules` 留在目录、风格页与预览中按需查看。
+- 生效预览：`GET /personalization/preview` 读取当前状态，返回实际注入的三个提示段、逐条收录结果、优先级与来源，以及冲突提示。画像的 `included` 计数直接来自与 `render()` 共用的 `promptPlan()`，不再解析提示段文本 header。只读，不写文件。
 - 表达质量：只保留 style 模块内存里的 `check` 统计（`checked` / `hits` / `byWord` / `commentHits` / `recent`），不再写 `assist-suite/metrics.json` 或审计文件。
 - 功能开关：只认 `profile`、`styleCards`、`style` 三个键，路由为 `/personalization/features`（GET 快照，POST 切换并尽力写回当前 loader 行）。
 - 客户端：主面板 key 与侧栏 entry id 都是 `personalization`；提供六个视图：总览、画像事实、规则卡、风格预设、生效预览、表达质量。
+
+## 上下文分层
+
+默认常驻个性化上下文按当前 profile 的 10 条 facts 实测从 **956 字符降到 400 字符**（`assist-style` 194 + `assist:persona-profile` 206；旧值为 314 + 642）。
+
+| 层 | 默认是否常驻 | 内容 |
+|---|---|---|
+| L1 核心画像 | 是 | `communication` 与 `taste` 偏好、`habits.decision`、全部 `boundaries`；压缩措辞且不含 XML 外壳。`identity`、其他 `habits`（如组织方式）与 `personality` 仍完整保留在存储、编辑页与预览，但不常驻。 |
+| L2 默认风格 | 是 | 4 条场景 brief、禁用词、`用户点名风格时按名切换`。 |
+| L3 专项 | 否（按需） | 各风格的详细 `rules` 保留在 `GET /assist-suite/style` 的 `catalog.groups[].styles[].rules`，风格页与生效预览可展开查看；`persona-style-cards` 规则卡仍按原开关/预算启用。 |
+
+- 固定模型身份由宿主按当前引擎/模型注入；本包不再在 style 段写死模型名或版本。
+- `ProfileService.promptPlan()` 同时驱动 `render()` 与 preview 的 `included` 标记/计数；预算仍由 `persona.profile.minConfidence` 与 `maxInjectChars` 控制，超限时从候选池尾部截断。
+- preview 中未进入常驻段的 facts 原因为 `non-core`，可在「未生效的画像事实」里查看；完整编辑与存储不受影响。
 
 ## Loader 行
 
@@ -40,16 +60,17 @@
 
 ## 从 assist-suite 迁移
 
-旧 loader 行（`assist-core`）的 `persona` / `style` / `features` 的 custom 值**不会**自动传入本插件，也不会被本插件读取。迁移步骤：
+旧 loader 行（`assist-core`）的 `persona` / `style` / `features` 的 custom 值**不会**自动传入本插件，也不会被本插件读取。一次性迁移步骤：
 
-1. 在 profile 的 `cordis.patch.yml` 中停用或移除 `assist-core` 行（或整个旧 bundle），避免画像 / 规则卡 / 风格提示段重复注入。
+1. 在 profile 的 `cordis.patch.yml` 中停用并移除 `assist-core` 行与旧 `dsh-assist-suite` bundle。不要在保留旧包的同时启用本包；两者会注册同名提示段并重复注入。
 2. 从旧行复制需要保留的配置段到 `personalization` 行：`persona.*` 原样复制，`style.selections` / `style.bannedWords` 复制到新行 `style`，旧 `features` 中与本包相关的 `profile` / `styleCards` / `style` 三个键复制到新行 `features`。
 3. 重启或重载插件。画像与规则卡数据不用动：它们就在同一目录，直接可读。
 
-只启用其中一个插件即可。两个插件同时启用时共用同一 confluence 存储（各写自己的 writer shard），但会注册同名提示段并重复注入。
+迁移完成后只保留本插件。旧 `dsh-assist-suite` 已从本仓库移除，本包不会检测或修改它；历史数据原位保留并被本包继续读取。
 
 ## 数据目录与兼容
 
+- 已在 DSH 0.3.0-rc.3、Node.js 22 上验证；旧 `dsh-assist-suite` 不再随仓库提供，不要与其同时启用。
 - 默认目录：`<DSH_HOME>/storages/confluence/v1`（`DSH_HOME` 为空时用 `~/.dsh`）。`persona.store.dir` 仍可覆盖。
 - 记录：`workspaces/<wsKey>/journal.<writerId>.v1.jsonl` 追加记录，`v1` 格式，字段与旧 `assist-suite` 完全一致。
 - 提示段：`assist:persona-profile`（order 1400）、`assist:persona-style-cards`（order 1420）、`assist-style`（order 900）名称与顺序保持不变。
@@ -78,7 +99,7 @@
 
 ```js
 {
-  id: 'personalization', title: '个性化', version: '0.1.0',
+  id: 'personalization', title: '个性化', version: '0.2.0',
   facts: 3, sections: 2, cards: 4, activeCards: 2,
   styleSelections: { reply: 'im-peer', code: 'senior-engineer', docs: 'manual', webCopy: 'plain-product' },
   styleSummary: 'reply=im-peer · code=senior-engineer · docs=manual · webCopy=plain-product',
@@ -111,3 +132,8 @@ node scripts/build-client.mjs --check
 ```
 
 改动 `src/client/personalization.js` 后先运行 `node scripts/build-client.mjs` 重新生成 `client.js`。
+
+## 变更与许可
+
+- [CHANGELOG.md](CHANGELOG.md) · [MIT LICENSE](LICENSE)
+- 源码与问题跟踪：[XiaoleC05/dsh-workbench](https://github.com/XiaoleC05/dsh-workbench)；发布流程见 [docs/RELEASE.md](../../docs/RELEASE.md)。
