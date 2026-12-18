@@ -24,6 +24,7 @@ function makeReact() {
     useMemo(fn) { return fn() },
     useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
     Fragment: 'fragment',
+    cloneElement(element, props) { return { ...element, props: { ...element.props, ...props } } },
   }
 }
 
